@@ -9,7 +9,7 @@
 #include "Bluetooth.h"
 #include "usart.h"
 #include "fifo.h"
-#include <stdint.h>
+#include "OLED.h"
 
 HC05_HandleTypeDef HC_05;
 hc_05_unpack_data_t hc_05_unpack_obj;
@@ -145,10 +145,14 @@ LINK_StatusTypeDef HC_05_link(HC05_HandleTypeDef *hc_05)
 		{
 			if(BlueTooth_Command(hc_05,"AT\r\n", 0)==HAL_OK)
 			{
+				OLED_ShowString(1,1,"                ");
+				OLED_ShowString(1,5,"READY NOW");
 				hc_05_link.link_step=STEP_LINK;
 			}
 			else
 			{
+				OLED_ShowString(1,1,"                ");
+				OLED_ShowString(1,4,"NO DEVICE");
 				result=HC_05_NOAT;
 				osDelay(100);
 				continue;
@@ -158,11 +162,15 @@ LINK_StatusTypeDef HC_05_link(HC05_HandleTypeDef *hc_05)
 		{
 			if(BlueTooth_Command(hc_05,"AT+LINK=0425,03,0709D5\r\n", 0)==HAL_OK)
 			{
+				OLED_ShowString(1,1,"                ");
+				OLED_ShowString(1,5,"LINKING");
 				osDelay(8000);
 				hc_05_link.link_step=STEP_CHECK;
 			}
 			else
 			{
+				OLED_ShowString(1,1,"                ");
+				OLED_ShowString(1,2,"COMMAND_FAIL");
 				result=HC_05_NOLINK;
 				osDelay(100);
 				continue;
@@ -174,10 +182,14 @@ LINK_StatusTypeDef HC_05_link(HC05_HandleTypeDef *hc_05)
 			{
 				hc_05_link.link_step=STEP_AVAILABLE;
 				result=HC_05_OK;
+				OLED_ShowString(1,1,"                ");
+				OLED_ShowString(1,4,"CONNECTED");
 				break;
 			}
 			else
 			{
+				OLED_ShowString(1,1,"                ");
+				OLED_ShowString(1,5,"TIME OUT");
 				result=HC_05_NOCHECK;
 				osDelay(100);
 				continue;
@@ -188,13 +200,17 @@ LINK_StatusTypeDef HC_05_link(HC05_HandleTypeDef *hc_05)
   else
   {
 	BlueTooth_Command(hc_05,"AT+DISC\r\n", 1);
-	osDelay(2000);
+	osDelay(1000);
 	if(BlueTooth_R_STATE(hc_05))
 	{
 		result=HC_05_OK;
+		OLED_ShowString(1,1,"                ");
+		OLED_ShowString(1,5,"DISABLE");
 	}
 	else
 	{
+		OLED_ShowString(1,1,"                ");
+		OLED_ShowString(1,5,"DIS_FAIL");
 		result=HC_05_NODISC;
 	}
   }

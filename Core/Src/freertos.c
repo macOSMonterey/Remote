@@ -34,6 +34,7 @@
 #include "Serial.h"
 #include "encoder.h"
 #include "Bluetooth.h"
+#include "math.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -64,6 +65,8 @@ extern Encoder_t encoder;
 extern HC05_HandleTypeDef HC_05;
 static volatile uint32_t idle_tick = 0;
 TickType_t ulLastIdleTick = 0;
+float average=0,Delta=0,M=0;
+uint32_t n=0;
 /* USER CODE END Variables */
 /* Definitions for Joystick_Task */
 osThreadId_t Joystick_TaskHandle;
@@ -257,6 +260,7 @@ void MX_FREERTOS_Init(void) {
 void Joystick(void *argument)
 {
   /* USER CODE BEGIN Joystick */
+  float tmp=0;
   JOYSTICK_Init(&joystick);
   Kalman1D_Init(&Kalman1D_ADC_X, 0.2, 2.0, 2048);
   Kalman1D_Init(&Kalman1D_ADC_Y, 0.2, 2.0, 2048);
@@ -279,6 +283,11 @@ void Joystick(void *argument)
     joystick.filteredData.vol_y=kalman_filter(&Kalman1Dvol_y, joystick.Data.vol_y);
     joystick.filteredData.x=kalman_filter(&Kalman1D_X, joystick.Data.x);
     joystick.filteredData.y=kalman_filter(&Kalman1D_Y, joystick.Data.y);
+    n++;
+    tmp=joystick.filteredData.adc_x-average;
+    average=average+tmp/n;
+    M=M+tmp*(joystick.filteredData.adc_x-average);
+    Delta=sqrt(M/n);
     osMutexRelease(Joy_MutexHandle);
     tick += pdMS_TO_TICKS(T_ms);
     osDelayUntil(tick);
@@ -297,18 +306,30 @@ void OLED(void *argument)
 {
   /* USER CODE BEGIN OLED */
   OLED_Init();
+  
   OLED_ShowString(2, 1, "Vx:");
   OLED_ShowString(3, 1, "Vy:");
   OLED_ShowString(4, 1, "Yaw:");
+  uint8_t pre_at=0;
   /* Infinite loop */
   for(;;)
   {
-    move.x=joystick.filteredData.x*200.0f;
-    move.y=joystick.filteredData.y*200.0f;
+    move.x=joystick.filteredData.x*100.0f;
+    move.y=joystick.filteredData.y*100.0f;
     move.Yaw=encoder.angle;
     OLED_ShowFloat(2, 4, move.x, 2, 2);
     OLED_ShowFloat(3, 4, move.y, 2, 2);
     OLED_ShowFloat(4, 5, move.Yaw, 2, 2);
+    if(osMutexGetOwner(HC05_MutexHandle)!=Key_TaskHandle)
+    {
+      if(pre_at!=BlueTooth_R_STATE(&HC_05))
+      {
+        OLED_ShowString(1,1,"                ");
+        pre_at=BlueTooth_R_STATE(&HC_05);
+      }
+      if(pre_at)OLED_ShowString(1,5,"DISABLE");
+      else OLED_ShowString(1,4,"CONNECTED");
+    }
     osDelay(50);
   }
   /* USER CODE END OLED */
@@ -367,6 +388,7 @@ void Key(void *argument)
           {
             osMutexAcquire(Joy_MutexHandle, osWaitForever);
             if(JOYSTICK_Calib(&joystick,500)!=HAL_OK)HAL_GPIO_WritePin(GPIOC,GPIO_PIN_13,GPIO_PIN_RESET);
+            else HAL_GPIO_WritePin(GPIOC,GPIO_PIN_13,GPIO_PIN_SET);
             osMutexRelease(Joy_MutexHandle);
             break;
           }
@@ -387,6 +409,7 @@ void Key(void *argument)
           {
             osMutexAcquire(HC05_MutexHandle, osWaitForever);
             if(HC_05_link(&HC_05)!=HC_05_OK)HAL_GPIO_WritePin(GPIOC,GPIO_PIN_13,GPIO_PIN_RESET);
+            else HAL_GPIO_WritePin(GPIOC,GPIO_PIN_13,GPIO_PIN_SET);
             osMutexRelease(HC05_MutexHandle);
             break;
           }
