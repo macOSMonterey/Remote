@@ -35,6 +35,7 @@
 #include "encoder.h"
 #include "Bluetooth.h"
 #include "math.h"
+#include "tim.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -63,8 +64,8 @@ Kalman1D_t Kalman1D_ADC_X,Kalman1D_ADC_Y,Kalman1Dvol_x,Kalman1Dvol_y,Kalman1D_X,
 extern Joystick_ADC_t joystick;
 extern Encoder_t encoder;
 extern HC05_HandleTypeDef HC_05;
-static volatile uint32_t idle_tick = 0;
-TickType_t ulLastIdleTick = 0;
+float cpu_usage;
+volatile uint32_t ulHighFrequencyTimerTicks = 0;
 float average=0,Delta=0,M=0,SNR=0;
 uint32_t n=0;
 /* USER CODE END Variables */
@@ -149,29 +150,30 @@ void cpu_monitor(void *argument);
 void MX_FREERTOS_Init(void); /* (MISRA C 2004 rule 8.1) */
 
 /* Hook prototypes */
-void vApplicationIdleHook(void);
+void configureTimerForRunTimeStats(void);
+unsigned long getRunTimeCounterValue(void);
 void vApplicationStackOverflowHook(xTaskHandle xTask, signed char *pcTaskName);
 
-/* USER CODE BEGIN 2 */
-void vApplicationIdleHook( void )
+/* USER CODE BEGIN 1 */
+/* Functions needed when configGENERATE_RUN_TIME_STATS is on */
+void configureTimerForRunTimeStats(void)
 {
-  TickType_t ulCurrentTick = xTaskGetTickCount();
-  if(ulCurrentTick > ulLastIdleTick)
-  {
-      idle_tick++;
-      ulLastIdleTick = ulCurrentTick;
-  }
-   /* vApplicationIdleHook() will only be called if configUSE_IDLE_HOOK is set
-   to 1 in FreeRTOSConfig.h. It will be called on each iteration of the idle
-   task. It is essential that code added to this hook function never attempts
-   to block in any way (for example, call xQueueReceive() with a block time
-   specified, or call vTaskDelay()). If the application makes use of the
-   vTaskDelete() API function (as this demo application does) then it is also
-   important that vApplicationIdleHook() is permitted to return to its calling
-   function, because it is the responsibility of the idle task to clean up
-   memory allocated by the kernel to any task that has since been deleted. */
+  HAL_TIM_Base_Start_IT(&htim2); // 启动定时器及其中断
+  ulHighFrequencyTimerTicks = 0;  // 复位计数
 }
-/* USER CODE END 2 */
+
+unsigned long getRunTimeCounterValue(void)
+{
+  uint32_t result;
+  // 关中断，防止读一半硬件刚好溢出清零导致数据错乱
+  __disable_irq(); 
+  // 高位账本 + 硬件当前微秒数 拼装
+  result = ulHighFrequencyTimerTicks | __HAL_TIM_GET_COUNTER(&htim2);
+  __enable_irq(); 
+    
+  return result;
+}
+/* USER CODE END 1 */
 
 /* USER CODE BEGIN 4 */
 void vApplicationStackOverflowHook(xTaskHandle xTask, signed char *pcTaskName)
@@ -452,20 +454,26 @@ void ENCODER(void *argument)
 * @brief Function implementing the cpu_monitor_tas thread.
 * @param argument: Not used
 * @retval None
-*/float cpu_usage;
+*/
 /* USER CODE END Header_cpu_monitor */
 void cpu_monitor(void *argument)
 {
   /* USER CODE BEGIN cpu_monitor */
+  uint32_t pre_totaltick=0;
+  uint32_t pre_idletick=0;
+  uint32_t now_totaltick=0;
+  uint32_t now_idletick=0;
   uint32_t tick = osKernelGetTickCount();
   /* Infinite loop */
   for(;;)
   {
     tick += pdMS_TO_TICKS(1000);
     osDelayUntil(tick);
-    cpu_usage = 100.0f - idle_tick * 100.0f / (float)configTICK_RATE_HZ;
-    idle_tick=0;
-    ulLastIdleTick = xTaskGetTickCount();
+    now_idletick=xTaskGetIdleRunTimeCounter();
+    now_totaltick=getRunTimeCounterValue();
+    cpu_usage=100-100.0*(float)(now_idletick-pre_idletick)/(float)(now_totaltick-pre_totaltick);
+    pre_totaltick=now_totaltick;
+    pre_idletick=now_idletick;
   }
   /* USER CODE END cpu_monitor */
 }

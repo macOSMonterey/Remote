@@ -25,6 +25,4 @@ extern void referee_data_solve(uint8_t *frame);
 void Get_REMOTE(float *vx, float *vy, float *yaw);
 void Get_FEEDBACK(float *vx, float *vy, float *yaw);
 
-extern uint8_t get_robot_id(void);
-
 #endif
