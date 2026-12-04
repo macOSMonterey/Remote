@@ -111,10 +111,10 @@ const osThreadAttr_t ENCODER_Task_attributes = {
   .stack_size = 64 * 4,
   .priority = (osPriority_t) osPriorityNormal,
 };
-/* Definitions for cpu_monitor_tas */
-osThreadId_t cpu_monitor_tasHandle;
-const osThreadAttr_t cpu_monitor_tas_attributes = {
-  .name = "cpu_monitor_tas",
+/* Definitions for cpu_monitor_task */
+osThreadId_t cpu_monitor_taskHandle;
+const osThreadAttr_t cpu_monitor_task_attributes = {
+  .name = "cpu_monitor_task",
   .stack_size = 64 * 4,
   .priority = (osPriority_t) osPriorityLow,
 };
@@ -239,8 +239,8 @@ void MX_FREERTOS_Init(void) {
   /* creation of ENCODER_Task */
   ENCODER_TaskHandle = osThreadNew(ENCODER, NULL, &ENCODER_Task_attributes);
 
-  /* creation of cpu_monitor_tas */
-  cpu_monitor_tasHandle = osThreadNew(cpu_monitor, NULL, &cpu_monitor_tas_attributes);
+  /* creation of cpu_monitor_task */
+  cpu_monitor_taskHandle = osThreadNew(cpu_monitor, NULL, &cpu_monitor_task_attributes);
 
   /* USER CODE BEGIN RTOS_THREADS */
   /* add threads, ... */
@@ -290,7 +290,7 @@ void Joystick(void *argument)
     average=average+tmp/n;
     M=M+tmp*(joystick.filteredData.adc_x-average);
     Delta=sqrt(M/n);
-    SNR=20*log10(average/Delta);
+    SNR=20.0f*log10(average/Delta);
     osMutexRelease(Joy_MutexHandle);
     tick += pdMS_TO_TICKS(T_ms);
     osDelayUntil(tick);
